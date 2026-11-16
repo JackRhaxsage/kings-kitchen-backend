@@ -1,0 +1,6 @@
+@KingsKictchen_HostAddress = http://localhost:5216
+
+GET {{KingsKictchen_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

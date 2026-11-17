@@ -16,6 +16,7 @@ public class Product : IAuditable
     public bool Featured { get; set; }
     public string? Badge { get; set; }
     public string? Description { get; set; }
+    public bool IsActive { get; set; } = true;                 // false = hidden from the storefront (soft delete)
 
     // JSON columns
     public List<string> Images { get; set; } = new();

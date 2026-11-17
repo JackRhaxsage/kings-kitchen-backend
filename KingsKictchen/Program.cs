@@ -1,14 +1,15 @@
 using KingsKitchen.Api.Data;
+using KingsKitchen.Api.Data.Seed;
+using KingsKitchen.Api.Helpers;
 using KingsKitchen.Api.Middleware;
+using KingsKitchen.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using System.Text;
-using KingsKitchen.Api.Data.Seed;
-using KingsKitchen.Api.Helpers;
-using KingsKitchen.Api.Services;
 
 
 var builder = WebApplication.CreateBuilder(args);
@@ -96,7 +97,13 @@ builder.Services.AddSwaggerGen(c =>
 // ---------- Application services ----------
 builder.Services.AddSingleton<JwtHelper>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IProductService, ProductService>();
+builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddSingleton<IEmailSender, LogEmailSender>();
+builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddScoped<IOrderMessageService, OrderMessageService>();
+builder.Services.AddScoped<ICartService, CartService>();
 // Orders, Paystack and notification services are added in later phases.
 
 var app = builder.Build();

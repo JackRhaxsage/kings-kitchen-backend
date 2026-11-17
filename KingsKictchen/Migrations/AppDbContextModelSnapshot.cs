@@ -318,6 +318,11 @@ namespace KingsKictchen.Api.Migrations
                     b.Property<int>("Quantity")
                         .HasColumnType("int");
 
+                    b.Property<string>("SelectionsJson")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("json");
+
                     b.Property<decimal>("UnitPrice")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
@@ -480,6 +485,9 @@ namespace KingsKictchen.Api.Migrations
                         .IsRequired()
                         .HasColumnType("json");
 
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -502,6 +510,7 @@ namespace KingsKictchen.Api.Migrations
                         .HasColumnType("int");
 
                     b.Property<DateTime>("UpdatedDate")
+                        .IsConcurrencyToken()
                         .HasColumnType("datetime(6)");
 
                     b.Property<string>("Variations")

@@ -47,6 +47,7 @@ public class CreateProductRequest : IValidatableObject
     public int Stock { get; set; }
 
     public bool Featured { get; set; }
+    public bool IsActive { get; set; } = true;
 
     [StringLength(50)]
     public string? Badge { get; set; }

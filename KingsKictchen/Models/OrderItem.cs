@@ -14,6 +14,7 @@ public class OrderItem
     public string ProductName { get; set; } = string.Empty;
     public string? Brand { get; set; }
     public string? Variation { get; set; }                     // "Capacity: 2.0 L"
+    public string SelectionsJson { get; set; } = "[]";         // machine-readable picks, used to release stock
     public decimal UnitPrice { get; set; }
     public int Quantity { get; set; }
     public string? ImageUrl { get; set; }

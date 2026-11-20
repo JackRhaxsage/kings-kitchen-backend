@@ -1,11 +1,12 @@
-﻿using System.Text.Json;
-using KingsKitchen.Api.DTOs.Auth;
+﻿using KingsKitchen.Api.DTOs.Auth;
 using KingsKitchen.Api.DTOs.Categories;
+using KingsKitchen.Api.DTOs.Contact;
 using KingsKitchen.Api.DTOs.Messages;
 using KingsKitchen.Api.DTOs.Notifications;
 using KingsKitchen.Api.DTOs.Orders;
 using KingsKitchen.Api.DTOs.Products;
 using KingsKitchen.Api.Models;
+using System.Text.Json;
 
 namespace KingsKitchen.Api.DTOs;
 
@@ -82,4 +83,7 @@ public static class Mappings
 
     public static NotificationDto ToDto(this Notification n) =>
         new(n.Id, n.Title, n.Body, n.Type, n.ReferenceId, n.IsRead, Utc(n.CreatedDate));
+
+    public static ContactInquiryDto ToDto(this ContactInquiry c) =>
+    new(c.Id, c.Name, c.Email, c.Phone, c.Subject, c.Message, Utc(c.CreatedDate));
 }

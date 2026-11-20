@@ -1,4 +1,4 @@
-﻿using KingsKitchen.Api.DTOs.Categories;
+using KingsKitchen.Api.DTOs.Categories;
 using KingsKitchen.Api.Models;
 using KingsKitchen.Api.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -12,6 +12,7 @@ namespace KingsKitchen.Api.Controllers;
 public class CategoriesController(ICategoryService categories) : ControllerBase
 {
     [HttpGet]
+    [AllowAnonymous]
     public async Task<IActionResult> List() => Ok(await categories.ListAsync());
 
     [HttpPost]

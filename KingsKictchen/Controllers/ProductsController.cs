@@ -1,4 +1,4 @@
-﻿using KingsKitchen.Api.DTOs.Products;
+using KingsKitchen.Api.DTOs.Products;
 using KingsKitchen.Api.Helpers;
 using KingsKitchen.Api.Models;
 using KingsKitchen.Api.Services;
@@ -14,10 +14,12 @@ public class ProductsController(IProductService products) : ControllerBase
 {
     // GET /api/products?q=&category=&brands=&maxPrice=&inStock=&featured=&sort=&page=&pageSize=
     [HttpGet]
+    [AllowAnonymous]
     public async Task<IActionResult> List([FromQuery] ProductFilterParams filter, [FromQuery] bool includeInactive = false) =>
         Ok(await products.ListAsync(filter, includeInactive && User.IsAdmin()));   // only admins can see hidden products
 
     [HttpGet("{slug}")]
+    [AllowAnonymous]
     public async Task<IActionResult> GetBySlug(string slug) =>
         Ok(await products.GetBySlugAsync(slug, User.IsAdmin()));
 

@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using System.Text;
+using System.Net.Http.Headers;
 
 
 var builder = WebApplication.CreateBuilder(args);
@@ -105,6 +106,20 @@ builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IOrderMessageService, OrderMessageService>();
 builder.Services.AddScoped<ICartService, CartService>();
 // Orders, Paystack and notification services are added in later phases.
+builder.Services.AddScoped<IPaymentService, PaymentService>();
+builder.Services.AddHostedService<UnpaidOrderExpiryService>();
+builder.Services.AddHttpClient<IPaystackService, PaystackService>(client =>
+{
+    var baseUrl = (config["Paystack:BaseUrl"] ?? "https://api.paystack.co").TrimEnd('/') + "/";
+    client.BaseAddress = new Uri(baseUrl);
+    client.Timeout = TimeSpan.FromSeconds(20);
+
+    var key = config["Paystack:SecretKey"];
+    if (!string.IsNullOrWhiteSpace(key))
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
+});
+builder.Services.AddScoped<IContactService, ContactService>();
+builder.Services.AddScoped<ICustomerService, CustomerService>();
 
 var app = builder.Build();
 

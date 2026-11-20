@@ -88,6 +88,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(o => o.PaystackReference).HasMaxLength(100);
             e.HasIndex(o => o.PaystackReference).IsUnique();   // several NULLs are allowed
             e.HasIndex(o => new { o.CreatedById, o.CreatedDate });
+            e.Property(o => o.PaymentStatus).IsConcurrencyToken();   // webhook and verify arriving together: only one can mark it paid
 
             e.HasOne(o => o.CreatedBy).WithMany(u => u.Orders)
                 .HasForeignKey(o => o.CreatedById).OnDelete(DeleteBehavior.Restrict);

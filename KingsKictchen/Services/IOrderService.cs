@@ -10,4 +10,5 @@ public interface IOrderService
     Task<OrderDto> GetAsync(string id, string userId, bool isAdmin);
     Task<OrderDto> CancelAsync(string id, string userId, bool isAdmin);
     Task<OrderDto> AdminUpdateAsync(string id, UpdateOrderRequest request, string adminName);
+    Task<int> ExpireUnpaidAsync(TimeSpan olderThan);
 }

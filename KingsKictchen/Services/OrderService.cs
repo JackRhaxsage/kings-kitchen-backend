@@ -264,6 +264,49 @@ public class OrderService(AppDbContext db, IConfiguration config, INotificationS
         return order.ToDto();
     }
 
+    // ---------------- Expire unpaid orders (called by a background timer) ----------------
+
+    public async Task<int> ExpireUnpaidAsync(TimeSpan olderThan)
+    {
+        var cutoff = DateTime.UtcNow - olderThan;
+        var ids = await db.Orders
+            .Where(o => o.OrderStatus == OrderStatuses.PendingPayment
+                     && o.PaymentStatus != PaymentStatuses.Paid
+                     && o.CreatedDate < cutoff)
+            .Select(o => o.Id)
+            .Take(50)
+            .ToListAsync();
+
+        var expired = 0;
+        foreach (var id in ids)
+        {
+            db.ChangeTracker.Clear();
+            var order = await WithDetails().FirstOrDefaultAsync(o => o.Id == id);
+            if (order is null || order.OrderStatus != OrderStatuses.PendingPayment
+                || order.PaymentStatus == PaymentStatuses.Paid) continue;
+
+            order.OrderStatus = OrderStatuses.Cancelled;
+            order.PaymentStatus = PaymentStatuses.Expired;
+            Track(order, "order_expired", "Cancelled automatically because payment wasn't completed in time.", null);
+            await ReleaseStockAsync(order);
+
+            notifier.Notify(order.CreatedById, $"Order {order.OrderNumber} expired",
+                "We didn't receive payment in time, so the order was cancelled. You can place it again any time.",
+                "order_expired", order.Id);
+
+            try
+            {
+                await db.SaveChangesAsync();
+                expired++;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // The customer paid at the last second. Leave the order alone.
+            }
+        }
+        return expired;
+    }
+
     // ---------------- Helpers ----------------
 
     /// <summary>Gives the stock of a cancelled order back to the shelf.</summary>

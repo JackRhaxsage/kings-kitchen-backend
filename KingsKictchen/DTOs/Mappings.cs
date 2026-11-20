@@ -1,11 +1,12 @@
-﻿using System.Text.Json;
-using KingsKitchen.Api.DTOs.Auth;
+﻿using KingsKitchen.Api.DTOs.Auth;
 using KingsKitchen.Api.DTOs.Categories;
+using KingsKitchen.Api.DTOs.Contact;
 using KingsKitchen.Api.DTOs.Messages;
 using KingsKitchen.Api.DTOs.Notifications;
 using KingsKitchen.Api.DTOs.Orders;
 using KingsKitchen.Api.DTOs.Products;
 using KingsKitchen.Api.Models;
+using System.Text.Json;
 
 namespace KingsKitchen.Api.DTOs;
 
@@ -35,7 +36,7 @@ public static class Mappings
         p.Variations.Select(v => new VariationDto(
             v.Name,
             v.Options.Select(o => new VariationOptionDto(o.Label, o.PriceDelta, o.Stock)).ToList())).ToList(),
-        p.Stock, p.Featured, p.Badge);
+            p.Stock, p.Featured, p.Badge, p.IsActive);
 
     /// <summary>Copies a validated request onto a product. The controller works out the slug first.</summary>
     public static void ApplyTo(this CreateProductRequest r, Product p, string slug)
@@ -49,6 +50,7 @@ public static class Mappings
         p.CompareAtPrice = r.CompareAtPrice;
         p.Stock = r.Stock;
         p.Featured = r.Featured;
+        p.IsActive = r.IsActive;
         p.Badge = r.Badge?.Trim();
         p.Images = r.Images.Select(i => i.Trim()).Where(i => i.Length > 0).ToList();
         p.Specs = r.Specs.Select(s => new ProductSpec { Label = s.Label.Trim(), Value = s.Value.Trim() }).ToList();
@@ -81,4 +83,7 @@ public static class Mappings
 
     public static NotificationDto ToDto(this Notification n) =>
         new(n.Id, n.Title, n.Body, n.Type, n.ReferenceId, n.IsRead, Utc(n.CreatedDate));
+
+    public static ContactInquiryDto ToDto(this ContactInquiry c) =>
+    new(c.Id, c.Name, c.Email, c.Phone, c.Subject, c.Message, Utc(c.CreatedDate));
 }

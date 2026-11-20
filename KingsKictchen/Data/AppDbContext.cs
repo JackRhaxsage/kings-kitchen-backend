@@ -77,6 +77,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .HasForeignKey(p => p.CategorySlug)
                 .HasPrincipalKey(c => c.Slug)
                 .OnDelete(DeleteBehavior.Restrict);
+            e.Property(p => p.UpdatedDate).IsConcurrencyToken();   // two checkouts racing for the last unit: one wins, one is told to retry
         });
 
         b.Entity<Order>(e =>
@@ -87,6 +88,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(o => o.PaystackReference).HasMaxLength(100);
             e.HasIndex(o => o.PaystackReference).IsUnique();   // several NULLs are allowed
             e.HasIndex(o => new { o.CreatedById, o.CreatedDate });
+            e.Property(o => o.PaymentStatus).IsConcurrencyToken();   // webhook and verify arriving together: only one can mark it paid
 
             e.HasOne(o => o.CreatedBy).WithMany(u => u.Orders)
                 .HasForeignKey(o => o.CreatedById).OnDelete(DeleteBehavior.Restrict);
@@ -103,6 +105,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne(i => i.Product).WithMany()
                 .HasForeignKey(i => i.ProductId).OnDelete(DeleteBehavior.Restrict);
             e.Property(i => i.ImageUrl).HasMaxLength(500);
+            e.Property(i => i.SelectionsJson).HasColumnType("json");
         });
 
         b.Entity<OrderTracking>(e =>
@@ -158,7 +161,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     private void StampDates()
     {
-        var now = DateTime.UtcNow;
+        var utc = DateTime.UtcNow;
+        var now = new DateTime(utc.Ticks - utc.Ticks % 10, DateTimeKind.Utc);   // MySQL keeps microseconds; match it exactly
         foreach (var entry in ChangeTracker.Entries<IAuditable>())
         {
             if (entry.State == EntityState.Added)

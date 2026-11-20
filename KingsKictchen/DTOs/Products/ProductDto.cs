@@ -21,4 +21,5 @@ public record ProductDto(
     List<VariationDto> Variations,
     int Stock,
     bool Featured,
-    string? Badge);
+        string? Badge,
+    bool IsActive);

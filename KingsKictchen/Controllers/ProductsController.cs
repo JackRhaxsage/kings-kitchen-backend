@@ -13,13 +13,14 @@ namespace KingsKitchen.Api.Controllers;
 public class ProductsController(IProductService products) : ControllerBase
 {
     // GET /api/products?q=&category=&brands=&maxPrice=&inStock=&featured=&sort=&page=&pageSize=
-    [HttpGet]
     [AllowAnonymous]
+    [HttpGet]
+    
     public async Task<IActionResult> List([FromQuery] ProductFilterParams filter, [FromQuery] bool includeInactive = false) =>
         Ok(await products.ListAsync(filter, includeInactive && User.IsAdmin()));   // only admins can see hidden products
-
-    [HttpGet("{slug}")]
     [AllowAnonymous]
+    [HttpGet("{slug}")]
+    
     public async Task<IActionResult> GetBySlug(string slug) =>
         Ok(await products.GetBySlugAsync(slug, User.IsAdmin()));
 

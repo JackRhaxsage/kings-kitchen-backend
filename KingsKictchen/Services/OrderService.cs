@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace KingsKitchen.Api.Services;
 
-public class OrderService(AppDbContext db, IConfiguration config, INotificationService notifier) : IOrderService
+public class OrderService(AppDbContext db, IConfiguration config, INotificationService notifier, IAuditService audit) : IOrderService
 {
     private static readonly string[] Closed = [OrderStatuses.Cancelled, OrderStatuses.UnableToFulfill];
 
@@ -129,6 +129,8 @@ public class OrderService(AppDbContext db, IConfiguration config, INotificationS
             }
         }
 
+        audit.Event("order.created", "Order", order.Id,
+    $"{order.OrderNumber} placed: GHS {order.Total:N2}, {order.Items.Count} line(s), {order.FulfillmentType}");
         return order.ToDto();
     }
 
@@ -191,6 +193,8 @@ public class OrderService(AppDbContext db, IConfiguration config, INotificationS
             "Your order was cancelled and nothing was charged.", "order_cancelled", order.Id);
 
         await SaveAsync();
+        audit.Event("order.cancelled", "Order", order.Id,
+    $"{order.OrderNumber} cancelled by {(isAdmin ? "an admin" : "the customer")}");
         return order.ToDto();
     }
 
@@ -199,6 +203,8 @@ public class OrderService(AppDbContext db, IConfiguration config, INotificationS
     public async Task<OrderDto> AdminUpdateAsync(string id, UpdateOrderRequest r, string adminName)
     {
         var order = await LoadTrackedAsync(id, null, isAdmin: true);
+
+        var before = new { order.OrderStatus, order.PaymentStatus, order.DeliveryStatus };
 
         // 1) Payment (admins can record a manual or offline payment).
         if (r.PaymentStatus is { } pay && pay != order.PaymentStatus)
@@ -261,6 +267,8 @@ public class OrderService(AppDbContext db, IConfiguration config, INotificationS
         }
 
         await SaveAsync();
+        audit.Event("order.status_changed", "Order", order.Id, $"{order.OrderNumber} updated by {adminName}",
+    details: new { before, after = new { order.OrderStatus, order.PaymentStatus, order.DeliveryStatus }, note = r.Note });
         return order.ToDto();
     }
 
@@ -298,6 +306,7 @@ public class OrderService(AppDbContext db, IConfiguration config, INotificationS
             {
                 await db.SaveChangesAsync();
                 expired++;
+                audit.Event("order.expired", "Order", order.Id, $"{order.OrderNumber} expired because it was never paid");
             }
             catch (DbUpdateConcurrencyException)
             {

@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace KingsKitchen.Api.Services;
 
-public class AuthService(AppDbContext db, JwtHelper jwt, IEmailSender email, IConfiguration config) : IAuthService
+public class AuthService(AppDbContext db, JwtHelper jwt, IEmailSender email, IConfiguration config, IAuditService audit) : IAuthService
 {
     // Checked when the email is unknown, so login takes the same time either way
     // and response speed can't be used to discover which emails have accounts.
@@ -50,7 +50,7 @@ public class AuthService(AppDbContext db, JwtHelper jwt, IEmailSender email, ICo
                 throw new AppException("EMAIL_TAKEN", "An account with this email already exists. Try signing in.", 409);
             throw;
         }
-
+        audit.Event("auth.registered", "User", user.Id, $"New customer account: {user.Email}", actor: user);
         return await IssueTokensAsync(user);
     }
 
@@ -60,8 +60,13 @@ public class AuthService(AppDbContext db, JwtHelper jwt, IEmailSender email, ICo
 
         var valid = PasswordHasher.Verify(r.Password, user?.PasswordHash ?? DummyHash);
         if (user is null || !valid)
+        {
+            audit.Event("auth.login_failed", "User", user?.Id, $"Failed sign-in for {Normalize(r.Email)}",
+                details: new { reason = user is null ? "unknown_email" : "wrong_password" }, success: false);
             throw new AppException("INVALID_CREDENTIALS", "Incorrect email or password.", 401);
+        }
 
+        audit.Event("auth.login", "User", user.Id, $"Signed in: {user.Email}", actor: user);
         return await IssueTokensAsync(user);
     }
 
@@ -81,6 +86,9 @@ public class AuthService(AppDbContext db, JwtHelper jwt, IEmailSender email, ICo
                 .ToListAsync();
             foreach (var t in family) t.RevokedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
+            audit.Event("auth.token_reuse_detected", "User", stored.UserId,
+    "A used refresh token was presented again. Every session in that chain was revoked.",
+    success: false);
             throw SessionExpired();
         }
 
@@ -180,6 +188,7 @@ public class AuthService(AppDbContext db, JwtHelper jwt, IEmailSender email, ICo
             ExpiresAt = DateTime.UtcNow.AddHours(1),
         });
         await db.SaveChangesAsync();
+        audit.Event("auth.password_changed", "User", user.Id, "Password changed", actor: user);
 
         var baseUrl = (config["Storefront:Url"] ?? "http://localhost:5173").TrimEnd('/');
         await email.SendAsync(
@@ -204,6 +213,7 @@ public class AuthService(AppDbContext db, JwtHelper jwt, IEmailSender email, ICo
         token.UsedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
 
+        audit.Event("auth.password_reset", "User", user.Id, "Password reset with an emailed link", actor: user);
         await RevokeAllRefreshTokensAsync(user.Id);                 // anyone signed in with the old password is out
     }
 }

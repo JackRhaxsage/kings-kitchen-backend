@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace KingsKitchen.Api.Services;
 
-public class ProductService(AppDbContext db) : IProductService
+public class ProductService(AppDbContext db, IAuditService audit) : IProductService
 {
     private static AppException NotFound() =>
         new("PRODUCT_NOT_FOUND", "We couldn't find that product.", 404);
@@ -95,12 +95,14 @@ public class ProductService(AppDbContext db) : IProductService
 
         db.Products.Add(product);
         await db.SaveChangesAsync();
+        audit.Event("product.created", "Product", product.Id, $"Created {product.Name} at GHS {product.Price:N2}");
         return product.ToDto();
     }
 
     public async Task<ProductDto> UpdateAsync(string id, CreateProductRequest r)
     {
         var product = await db.Products.FindAsync(id) ?? throw NotFound();
+        var was = new { product.Name, product.Price, product.Stock, product.IsActive };
 
         var categorySlug = await ResolveCategoryAsync(r.CategorySlug);
 
@@ -113,6 +115,8 @@ public class ProductService(AppDbContext db) : IProductService
         product.CategorySlug = categorySlug;
 
         await db.SaveChangesAsync();
+        audit.Event("product.updated", "Product", product.Id, $"Updated {product.Name}",
+            details: new { before = was, after = new { product.Name, product.Price, product.Stock, product.IsActive } });
         return product.ToDto();
     }
 
@@ -125,6 +129,7 @@ public class ProductService(AppDbContext db) : IProductService
         var product = await db.Products.FindAsync(id) ?? throw NotFound();
         product.IsActive = false;
         await db.SaveChangesAsync();
+        audit.Event("product.hidden", "Product", product.Id, $"Removed {product.Name} from the storefront");
     }
 
     // ---------------- Helpers ----------------

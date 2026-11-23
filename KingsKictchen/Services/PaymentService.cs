@@ -13,7 +13,8 @@ public class PaymentService(
     IPaystackService paystack,
     INotificationService notifier,
     IConfiguration config,
-    ILogger<PaymentService> log) : IPaymentService
+    ILogger<PaymentService> log,
+    IAuditService audit) : IPaymentService
 {
     private const string CurrencyCode = "GHS";
 
@@ -61,6 +62,8 @@ public class PaymentService(
             throw new AppException("CONFLICT", "This order was just updated. Please check its status and try again.", 409);
         }
 
+        audit.Event("payment.initialized", "Order", order.Id,
+    $"Payment started for {order.OrderNumber}: GHS {order.Total:N2}", details: new { reference = confirmedReference });
         return new InitializePaymentResponse(url, confirmedReference);
     }
 
@@ -117,7 +120,9 @@ public class PaymentService(
         if (!paystack.IsValidSignature(rawBody, signature))
         {
             log.LogWarning("Rejected a Paystack webhook with a bad or missing signature");
+            audit.Event("payment.webhook_rejected", summary: "A Paystack webhook arrived with a bad or missing signature", success: false);
             throw new AppException("INVALID_SIGNATURE", "Invalid signature.", 401);
+
         }
 
         PaystackWebhookPayload? payload;
@@ -179,6 +184,9 @@ public class PaymentService(
                         $"Paystack reported {amountInPesewas / 100m:N2} {currency} but the order total is {order.Total:N2}. Not confirmed; needs review.");
                     notifier.Notify(null, $"Payment mismatch on {order.OrderNumber}",
                         "The amount Paystack received doesn't match the order total. Please review it.", "payment_mismatch", order.Id);
+                    audit.Event("payment.mismatch", "Order", order.Id,
+    $"Payment amount didn't match {order.OrderNumber}; held for review", success: false,
+    details: new { reportedPesewas = amountInPesewas, currency, expectedPesewas = ToPesewas(order.Total) });
                     await db.SaveChangesAsync();
                 }
                 return;
@@ -211,6 +219,8 @@ public class PaymentService(
             try
             {
                 await db.SaveChangesAsync();
+                audit.Event("payment.confirmed", "Order", order.Id, $"{order.OrderNumber} paid: GHS {order.Total:N2}",
+    details: new { reference, orderWasClosed = order.OrderStatus is OrderStatuses.Cancelled or OrderStatuses.UnableToFulfill });
                 return;
             }
             catch (DbUpdateConcurrencyException)
@@ -234,7 +244,11 @@ public class PaymentService(
         notifier.Notify(order.CreatedById, $"Payment failed for {order.OrderNumber}",
             "Your payment didn't go through. You can try again from your orders page.", "payment_failed", order.Id);
 
-        try { await db.SaveChangesAsync(); }
+        try
+        {
+            await db.SaveChangesAsync();
+            audit.Event("payment.failed", "Order", order.Id, $"Payment failed for {order.OrderNumber}", success: false);
+        }
         catch (DbUpdateConcurrencyException) { /* it was paid or changed meanwhile: nothing to do */ }
     }
 }

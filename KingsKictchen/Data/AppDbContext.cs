@@ -17,6 +17,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<CartItem> CartItems => Set<CartItem>();
     public DbSet<ContactInquiry> ContactInquiries => Set<ContactInquiry>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder)
     {
@@ -78,6 +79,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .HasPrincipalKey(c => c.Slug)
                 .OnDelete(DeleteBehavior.Restrict);
             e.Property(p => p.UpdatedDate).IsConcurrencyToken();   // two checkouts racing for the last unit: one wins, one is told to retry
+        });
+
+        b.Entity<AuditLog>(e =>
+        {
+            e.Property(a => a.Category).HasMaxLength(20);
+            e.Property(a => a.Action).HasMaxLength(120);
+            e.Property(a => a.EntityType).HasMaxLength(60);
+            e.Property(a => a.EntityId).HasMaxLength(64);
+            e.Property(a => a.Summary).HasMaxLength(500);
+            e.Property(a => a.Details).HasColumnType("text");
+            e.Property(a => a.UserAgent).HasMaxLength(300);
+            e.Property(a => a.IpAddress).HasMaxLength(45);
+            e.HasIndex(a => a.Timestamp);
+            e.HasIndex(a => new { a.ActorId, a.Timestamp });
+            e.HasIndex(a => new { a.Action, a.Timestamp });
+            e.HasIndex(a => new { a.EntityType, a.EntityId });
         });
 
         b.Entity<Order>(e =>

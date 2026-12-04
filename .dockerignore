@@ -1,0 +1,6 @@
+**/bin/
+**/obj/
+**/Logs/
+.git/
+.vs/
+**/appsettings.Development.json

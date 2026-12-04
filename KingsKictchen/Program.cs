@@ -7,6 +7,7 @@ using KingsKitchen.Api.Helpers;
 using KingsKitchen.Api.Middleware;
 using KingsKitchen.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
@@ -162,10 +163,19 @@ try
     // ---------- Seed data (runs on app start only, never while EF tools load the app) ----------
     using (var scope = app.Services.CreateScope())
     {
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.MigrateAsync();
         await DataSeeder.SeedAsync(scope.ServiceProvider);
     }
 
     // ---------- Pipeline ----------
+    var forwardedHeadersOptions = new ForwardedHeadersOptions
+    {
+        ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+    };
+    forwardedHeadersOptions.KnownNetworks.Clear();
+    forwardedHeadersOptions.KnownProxies.Clear();
+    app.UseForwardedHeaders(forwardedHeadersOptions);
     // One log line per request (method, path, status, time, who). Request bodies, passwords and tokens are never logged.
     app.UseSerilogRequestLogging(options =>
     {

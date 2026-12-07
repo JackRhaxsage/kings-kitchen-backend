@@ -9,6 +9,7 @@ using KingsKitchen.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -192,6 +193,17 @@ try
 
     app.UseHttpsRedirection();
     app.UseCors("Frontend");
+
+    var uploadsDir = Path.Combine(
+        app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot"),
+        "uploads");
+    Directory.CreateDirectory(uploadsDir);
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(uploadsDir),
+        RequestPath = "/uploads",
+    });
+
     app.UseAuthentication();
     app.UseMiddleware<AuditMiddleware>();       // after authentication, so it knows who the caller is
     app.UseAuthorization();

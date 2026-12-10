@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using KingsKitchen.Api.Data;
 using KingsKitchen.Api.DTOs;
 using KingsKitchen.Api.DTOs.Payments;
@@ -14,7 +14,8 @@ public class PaymentService(
     INotificationService notifier,
     IConfiguration config,
     ILogger<PaymentService> log,
-    IAuditService audit) : IPaymentService
+    IAuditService audit,
+    IEmailSender email) : IPaymentService
 {
     private const string CurrencyCode = "GHS";
 
@@ -219,8 +220,28 @@ public class PaymentService(
             try
             {
                 await db.SaveChangesAsync();
+                var wasClosed = order.OrderStatus is OrderStatuses.Cancelled or OrderStatuses.UnableToFulfill;
                 audit.Event("payment.confirmed", "Order", order.Id, $"{order.OrderNumber} paid: GHS {order.Total:N2}",
-    details: new { reference, orderWasClosed = order.OrderStatus is OrderStatuses.Cancelled or OrderStatuses.UnableToFulfill });
+    details: new { reference, orderWasClosed = wasClosed });
+
+                if (!string.IsNullOrWhiteSpace(order.CustomerEmail))
+                {
+                    try
+                    {
+                        var storefront = config["Storefront:Url"] ?? "http://localhost:5173";
+                        var subject = $"Order #{order.OrderNumber} — Payment Confirmed";
+                        var headline = wasClosed ? "Late Payment Received" : "Payment Confirmed";
+                        var msg = wasClosed
+                            ? "Your payment arrived after this order was closed. Our team will contact you to refund or restore it."
+                            : "Thank you! We've received your payment and are preparing your order.";
+                        var (text, html) = EmailTemplates.OrderUpdate(order, headline, msg, null, storefront);
+                        await email.SendAsync(order.CustomerEmail, subject, text, html, order.CustomerName);
+                    }
+                    catch (Exception ex)
+                    {
+                        log.LogWarning(ex, "Failed to send payment confirmation email for {OrderNumber}", order.OrderNumber);
+                    }
+                }
                 return;
             }
             catch (DbUpdateConcurrencyException)

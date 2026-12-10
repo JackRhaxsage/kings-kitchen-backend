@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using KingsKitchen.Api.Data;
 using KingsKitchen.Api.DTOs;
 using KingsKitchen.Api.DTOs.Auth;
@@ -188,15 +188,12 @@ public class AuthService(AppDbContext db, JwtHelper jwt, IEmailSender email, ICo
             ExpiresAt = DateTime.UtcNow.AddHours(1),
         });
         await db.SaveChangesAsync();
-        audit.Event("auth.password_changed", "User", user.Id, "Password changed", actor: user);
+        audit.Event("auth.password_reset_requested", "User", user.Id, "Password reset requested", actor: user);
 
         var baseUrl = (config["Storefront:Url"] ?? "http://localhost:5173").TrimEnd('/');
-        await email.SendAsync(
-            user.Email,
-            "Reset your King's Kitchen password",
-            $"Hi {user.FullName},\n\nUse this link within 1 hour to choose a new password:\n" +
-            $"{baseUrl}/reset-password?token={raw}\n\n" +
-            "If you didn't ask for this, you can ignore this email.");
+        var resetUrl = $"{baseUrl}/reset-password?token={Uri.EscapeDataString(raw)}";
+        var (text, html) = EmailTemplates.PasswordReset(user.FullName, resetUrl);
+        await email.SendAsync(user.Email, "Reset your King's Kitchen password", text, html, user.FullName);
     }
 
     public async Task ResetPasswordAsync(ResetPasswordRequest r)

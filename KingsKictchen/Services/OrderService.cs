@@ -1,4 +1,4 @@
-﻿using KingsKitchen.Api.Data;
+using KingsKitchen.Api.Data;
 using KingsKitchen.Api.DTOs;
 using KingsKitchen.Api.DTOs.Common;
 using KingsKitchen.Api.DTOs.Orders;
@@ -9,7 +9,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace KingsKitchen.Api.Services;
 
-public class OrderService(AppDbContext db, IConfiguration config, INotificationService notifier, IAuditService audit) : IOrderService
+public class OrderService(
+    AppDbContext db,
+    IConfiguration config,
+    INotificationService notifier,
+    IAuditService audit,
+    IEmailSender email,
+    ILogger<OrderService> log) : IOrderService
 {
     private static readonly string[] Closed = [OrderStatuses.Cancelled, OrderStatuses.UnableToFulfill];
 
@@ -193,6 +199,11 @@ public class OrderService(AppDbContext db, IConfiguration config, INotificationS
             "Your order was cancelled and nothing was charged.", "order_cancelled", order.Id);
 
         await SaveAsync();
+        await TrySendOrderEmailAsync(
+            order,
+            $"Order #{order.OrderNumber} cancelled",
+            "Order Cancelled",
+            "Your order was cancelled and nothing was charged.");
         audit.Event("order.cancelled", "Order", order.Id,
     $"{order.OrderNumber} cancelled by {(isAdmin ? "an admin" : "the customer")}");
         return order.ToDto();
@@ -205,6 +216,9 @@ public class OrderService(AppDbContext db, IConfiguration config, INotificationS
         var order = await LoadTrackedAsync(id, null, isAdmin: true);
 
         var before = new { order.OrderStatus, order.PaymentStatus, order.DeliveryStatus };
+        string? emailSubject = null;
+        string? emailHeadline = null;
+        string? emailMessage = null;
 
         // 1) Payment (admins can record a manual or offline payment).
         if (r.PaymentStatus is { } pay && pay != order.PaymentStatus)
@@ -215,8 +229,12 @@ public class OrderService(AppDbContext db, IConfiguration config, INotificationS
             if (pay == PaymentStatuses.Paid && order.OrderStatus == OrderStatuses.PendingPayment)
                 order.OrderStatus = OrderStatuses.Confirmed;
 
-            notifier.Notify(order.CreatedById, $"Payment update for {order.OrderNumber}", PaymentMessage(pay),
+            var payMsg = PaymentMessage(pay);
+            notifier.Notify(order.CreatedById, $"Payment update for {order.OrderNumber}", payMsg,
                 $"payment_{pay}", order.Id);
+            emailSubject = $"Order #{order.OrderNumber} — Payment {EmailTemplates.FormatStatus(pay)}";
+            emailHeadline = $"Payment {EmailTemplates.FormatStatus(pay)}";
+            emailMessage = payMsg;
         }
 
         // 2) Order status.
@@ -230,8 +248,13 @@ public class OrderService(AppDbContext db, IConfiguration config, INotificationS
 
             if (Closed.Contains(os)) await ReleaseStockAsync(order);
 
+            var statusLabel = EmailTemplates.FormatStatus(os);
+            var statusMsg = $"Your order is now {os.Replace('_', ' ')}.";
             notifier.Notify(order.CreatedById, $"Order {order.OrderNumber} update",
-                $"Your order is now {os.Replace('_', ' ')}.", $"order_{os}", order.Id);
+                statusMsg, $"order_{os}", order.Id);
+            emailSubject = $"Order #{order.OrderNumber} — {statusLabel}";
+            emailHeadline = $"Order {statusLabel}";
+            emailMessage = statusMsg;
         }
 
         // 3) Delivery: only the next step of the flow for this order's fulfillment type.
@@ -262,11 +285,18 @@ public class OrderService(AppDbContext db, IConfiguration config, INotificationS
             if (ds == flow[1] && order.OrderStatus == OrderStatuses.Confirmed) order.OrderStatus = OrderStatuses.Processing;
             if (ds == flow[^1]) order.OrderStatus = OrderStatuses.Completed;
 
+            var stageLabel = EmailTemplates.FormatStatus(ds);
+            var stageMsg = DeliveryMessage(ds);
             notifier.Notify(order.CreatedById, $"Order {order.OrderNumber}: {ds.Replace('_', ' ')}",
-                DeliveryMessage(ds), $"delivery_{ds}", order.Id);
+                stageMsg, $"delivery_{ds}", order.Id);
+            emailSubject = $"Order #{order.OrderNumber} — {stageLabel}";
+            emailHeadline = stageLabel;
+            emailMessage = stageMsg;
         }
 
         await SaveAsync();
+        if (emailSubject is not null)
+            await TrySendOrderEmailAsync(order, emailSubject, emailHeadline!, emailMessage!, r.Note);
         audit.Event("order.status_changed", "Order", order.Id, $"{order.OrderNumber} updated by {adminName}",
     details: new { before, after = new { order.OrderStatus, order.PaymentStatus, order.DeliveryStatus }, note = r.Note });
         return order.ToDto();
@@ -307,6 +337,11 @@ public class OrderService(AppDbContext db, IConfiguration config, INotificationS
                 await db.SaveChangesAsync();
                 expired++;
                 audit.Event("order.expired", "Order", order.Id, $"{order.OrderNumber} expired because it was never paid");
+                await TrySendOrderEmailAsync(
+                    order,
+                    $"Order #{order.OrderNumber} expired",
+                    "Order Expired",
+                    "We didn't receive payment in time, so your order was cancelled. You can place it again any time.");
             }
             catch (DbUpdateConcurrencyException)
             {
@@ -330,6 +365,21 @@ public class OrderService(AppDbContext db, IConfiguration config, INotificationS
             var options = ProductPricing.FindOptions(product, item.SelectionsJson);
             if (options is null) continue;                       // the product's options were edited since; leave stock alone
             ProductPricing.AdjustStock(product, options, item.Quantity);
+        }
+    }
+
+    private async Task TrySendOrderEmailAsync(Order order, string subject, string headline, string message, string? note = null)
+    {
+        if (string.IsNullOrWhiteSpace(order.CustomerEmail)) return;
+        try
+        {
+            var storefront = config["Storefront:Url"] ?? "http://localhost:5173";
+            var (text, html) = EmailTemplates.OrderUpdate(order, headline, message, note, storefront);
+            await email.SendAsync(order.CustomerEmail, subject, text, html, order.CustomerName);
+        }
+        catch (Exception ex)
+        {
+            log.LogWarning(ex, "Failed to send order email for {OrderNumber} to {Email}", order.OrderNumber, order.CustomerEmail);
         }
     }
 

@@ -127,7 +127,22 @@ try
 
     builder.Services.AddSingleton<JwtHelper>();
     builder.Services.AddScoped<IAuthService, AuthService>();
-    builder.Services.AddSingleton<IEmailSender, LogEmailSender>();
+
+    builder.Services.AddSingleton<LogEmailSender>();
+    builder.Services.AddHttpClient<BrevoEmailSender>(client => client.Timeout = TimeSpan.FromSeconds(15));
+    builder.Services.AddHttpClient<ResendEmailSender>(client => client.Timeout = TimeSpan.FromSeconds(15));
+    builder.Services.AddScoped<IEmailSender>(sp =>
+    {
+        var provider = (config["Email:Provider"] ?? string.Empty).Trim().ToLowerInvariant();
+        var hasConfig = !string.IsNullOrWhiteSpace(config["Email:ApiKey"])
+            && !string.IsNullOrWhiteSpace(config["Email:FromAddress"]);
+
+        if (provider == "log" || !hasConfig)
+            return sp.GetRequiredService<LogEmailSender>();
+        if (provider == "resend")
+            return sp.GetRequiredService<ResendEmailSender>();
+        return sp.GetRequiredService<BrevoEmailSender>();
+    });
     builder.Services.AddScoped<IProductService, ProductService>();
     builder.Services.AddScoped<ICategoryService, CategoryService>();
     builder.Services.AddScoped<INotificationService, NotificationService>();
